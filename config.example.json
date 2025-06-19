@@ -1,7 +1,10 @@
 {
   "cache_time": 7200,
-  "api_site": {},
-  "storage": {
-    "type": "localstorage"
+  "api_site": {
+    "example.com": {
+      "name": "示例资源站",
+      "api": "https://example.com/api.php/provide/vod",
+      "detail": "https://example.com"
+    }
   }
 }
