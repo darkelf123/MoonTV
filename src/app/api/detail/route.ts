@@ -6,7 +6,7 @@ import { getAvailableApiSites, getCacheTime } from '@/lib/config';
 import { fetchDoubanData } from '@/lib/douban';
 import { getDetailFromApi, searchFromApiStream } from '@/lib/downstream';
 
-export const runtime = 'edge';
+export const dynamic = 'force-dynamic';
 
 function buildCacheHeaders(cacheTime: number) {
   return {
