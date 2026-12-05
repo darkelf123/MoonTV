@@ -1,31 +1,29 @@
 /* eslint-disable @typescript-eslint/no-explicit-any,no-console */
-
+import he from 'he';
 import Hls from 'hls.js';
 
-/**
- * 获取图片代理 URL 设置
- */
-export function getImageProxyUrl(): string | null {
-  if (typeof window === 'undefined') return null;
-
-  // 本地未开启图片代理，则不使用代理
-  const enableImageProxy = localStorage.getItem('enableImageProxy');
-  if (enableImageProxy !== null) {
-    if (!JSON.parse(enableImageProxy) as boolean) {
-      return null;
-    }
-  }
-
-  const localImageProxy = localStorage.getItem('imageProxyUrl');
-  if (localImageProxy != null) {
-    return localImageProxy.trim() ? localImageProxy.trim() : null;
-  }
-
-  // 如果未设置，则使用全局对象
-  const serverImageProxy = (window as any).RUNTIME_CONFIG?.IMAGE_PROXY;
-  return serverImageProxy && serverImageProxy.trim()
-    ? serverImageProxy.trim()
-    : null;
+function getDoubanImageProxyConfig(): {
+  proxyType:
+    | 'direct'
+    | 'server'
+    | 'img3'
+    | 'cmliussss-cdn-tencent'
+    | 'cmliussss-cdn-ali'
+    | 'custom';
+  proxyUrl: string;
+} {
+  const doubanImageProxyType =
+    localStorage.getItem('doubanImageProxyType') ||
+    (window as any).RUNTIME_CONFIG?.DOUBAN_IMAGE_PROXY_TYPE ||
+    'direct';
+  const doubanImageProxy =
+    localStorage.getItem('doubanImageProxyUrl') ||
+    (window as any).RUNTIME_CONFIG?.DOUBAN_IMAGE_PROXY ||
+    '';
+  return {
+    proxyType: doubanImageProxyType,
+    proxyUrl: doubanImageProxy,
+  };
 }
 
 /**
@@ -34,59 +32,50 @@ export function getImageProxyUrl(): string | null {
 export function processImageUrl(originalUrl: string): string {
   if (!originalUrl) return originalUrl;
 
-  const proxyUrl = getImageProxyUrl();
-  if (!proxyUrl) return originalUrl;
+  const normalizedUrl = originalUrl.trim();
 
-  return `${proxyUrl}${encodeURIComponent(originalUrl)}`;
-}
-
-/**
- * 获取豆瓣代理 URL 设置
- */
-export function getDoubanProxyUrl(): string | null {
-  if (typeof window === 'undefined') return null;
-
-  // 本地未开启豆瓣代理，则不使用代理
-  const enableDoubanProxy = localStorage.getItem('enableDoubanProxy');
-  if (enableDoubanProxy !== null) {
-    if (!JSON.parse(enableDoubanProxy) as boolean) {
-      return null;
-    }
+  // 已经是本地代理、内联资源或本地资源时，直接返回
+  if (
+    normalizedUrl.startsWith('/api/image-proxy?url=') ||
+    normalizedUrl.startsWith('data:') ||
+    normalizedUrl.startsWith('blob:') ||
+    normalizedUrl.startsWith('/')
+  ) {
+    return normalizedUrl;
   }
 
-  const localDoubanProxy = localStorage.getItem('doubanProxyUrl');
-  if (localDoubanProxy != null) {
-    return localDoubanProxy.trim() ? localDoubanProxy.trim() : null;
+  // HTTPS 页面下直接加载 http 图片会触发 Mixed Content，统一走服务端代理兜底
+  if (normalizedUrl.startsWith('http://')) {
+    return `/api/image-proxy?url=${encodeURIComponent(normalizedUrl)}`;
   }
 
-  // 如果未设置，则使用全局对象
-  const serverDoubanProxy = (window as any).RUNTIME_CONFIG?.DOUBAN_PROXY;
-  return serverDoubanProxy && serverDoubanProxy.trim()
-    ? serverDoubanProxy.trim()
-    : null;
-}
+  // 仅处理豆瓣图片代理
+  if (!normalizedUrl.includes('doubanio.com')) {
+    return normalizedUrl;
+  }
 
-/**
- * 处理豆瓣 URL，如果设置了豆瓣代理则使用代理
- */
-export function processDoubanUrl(originalUrl: string): string {
-  if (!originalUrl) return originalUrl;
-
-  const proxyUrl = getDoubanProxyUrl();
-  if (!proxyUrl) return originalUrl;
-
-  return `${proxyUrl}${encodeURIComponent(originalUrl)}`;
-}
-
-export function cleanHtmlTags(text: string): string {
-  if (!text) return '';
-  return text
-    .replace(/<[^>]+>/g, '\n') // 将 HTML 标签替换为换行
-    .replace(/\n+/g, '\n') // 将多个连续换行合并为一个
-    .replace(/[ \t]+/g, ' ') // 将多个连续空格和制表符合并为一个空格，但保留换行符
-    .replace(/^\n+|\n+$/g, '') // 去掉首尾换行
-    .replace(/&nbsp;/g, ' ') // 将 &nbsp; 替换为空格
-    .trim(); // 去掉首尾空格
+  const { proxyType, proxyUrl } = getDoubanImageProxyConfig();
+  switch (proxyType) {
+    case 'server':
+      return `/api/image-proxy?url=${encodeURIComponent(normalizedUrl)}`;
+    case 'img3':
+      return normalizedUrl.replace(/img\d+\.doubanio\.com/g, 'img3.doubanio.com');
+    case 'cmliussss-cdn-tencent':
+      return normalizedUrl.replace(
+        /img\d+\.doubanio\.com/g,
+        'img.doubanio.cmliussss.net'
+      );
+    case 'cmliussss-cdn-ali':
+      return normalizedUrl.replace(
+        /img\d+\.doubanio\.com/g,
+        'img.doubanio.cmliussss.com'
+      );
+    case 'custom':
+      return `${proxyUrl}${encodeURIComponent(normalizedUrl)}`;
+    case 'direct':
+    default:
+      return normalizedUrl;
+  }
 }
 
 /**
@@ -150,23 +139,38 @@ export async function getVideoResolutionFromM3u8(m3u8Url: string): Promise<{
         ) {
           clearTimeout(timeout);
           const width = video.videoWidth;
-          if (width && width > 0) {
+          const height = video.videoHeight;
+          if ((width && width > 0) || (height && height > 0)) {
             hls.destroy();
             video.remove();
 
-            // 根据视频宽度判断视频质量等级，使用经典分辨率的宽度作为分割点
+            // 优先按高度判定：采集站大量 1920x800 的裁边片，只看宽度会被
+            // 误标成 1080p，实际只有 720p 级别；高度已知时不做宽度兜底，
+            // 否则 1280x360 这类矮画幅会被抬成 720p。
             const quality =
-              width >= 3840
-                ? '4K' // 4K: 3840x2160
+              height > 0
+                ? height >= 2160
+                  ? '4K'
+                  : height >= 1440
+                  ? '2K'
+                  : height >= 1080
+                  ? '1080p'
+                  : height >= 720
+                  ? '720p'
+                  : height >= 480
+                  ? '480p'
+                  : 'SD'
+                : width >= 3840
+                ? '4K'
                 : width >= 2560
-                ? '2K' // 2K: 2560x1440
+                ? '2K'
                 : width >= 1920
-                ? '1080p' // 1080p: 1920x1080
+                ? '1080p'
                 : width >= 1280
-                ? '720p' // 720p: 1280x720
+                ? '720p'
                 : width >= 854
                 ? '480p'
-                : 'SD'; // 480p: 854x480
+                : 'SD';
 
             resolve({
               quality,
@@ -244,4 +248,42 @@ export async function getVideoResolutionFromM3u8(m3u8Url: string): Promise<{
       }`
     );
   }
+}
+
+export function cleanHtmlTags(text: string): string {
+  if (!text) return '';
+
+  const cleanedText = text
+    .replace(/<[^>]+>/g, '\n') // 将 HTML 标签替换为换行
+    .replace(/\n+/g, '\n') // 将多个连续换行合并为一个
+    .replace(/[ \t]+/g, ' ') // 将多个连续空格和制表符合并为一个空格，但保留换行符
+    .replace(/^\n+|\n+$/g, '') // 去掉首尾换行
+    .trim(); // 去掉首尾空格
+
+  // 使用 he 库解码 HTML 实体
+  return he.decode(cleanedText);
+}
+
+/**
+ * 获取配置的超时时间（秒）
+ * 从 localStorage 读取，如果不存在或无效则返回默认值3秒
+ */
+export function getRequestTimeout(): number {
+  if (typeof window === 'undefined') {
+    return 30; // 服务器端返回默认值
+  }
+  
+  try {
+    const savedTimeout = localStorage.getItem('requestTimeout');
+    if (savedTimeout) {
+      const timeoutSeconds = parseInt(savedTimeout, 10);
+      if (!isNaN(timeoutSeconds) && timeoutSeconds >= 1 && timeoutSeconds <= 60) {
+        return timeoutSeconds;
+      }
+    }
+  } catch (error) {
+    console.warn('Failed to read timeout from localStorage:', error);
+  }
+  
+  return 30; // 默认30秒
 }

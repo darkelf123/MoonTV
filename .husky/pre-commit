@@ -1,11 +1,8 @@
 #!/bin/sh
 . "$(dirname "$0")/_/husky.sh"
 
-# 生成版本号
-pnpm gen:version
-
-# 自动添加修改的版本文件
-git add src/lib/version.ts
-git add VERSION.txt
+# 根据 CHANGELOG 最新版本同步 VERSION.txt / src/lib/version.ts / src/lib/changelog.ts
+node scripts/convert-changelog.js || exit 1
+git add VERSION.txt src/lib/version.ts src/lib/changelog.ts
 
 npx lint-staged
