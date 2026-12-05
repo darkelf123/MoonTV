@@ -7,7 +7,7 @@ import { getConfig } from '@/lib/config';
 import { db } from '@/lib/db';
 import { TodayUpdatedItem, TodayUpdatedRecord } from '@/lib/types';
 
-export const runtime = 'edge';
+export const dynamic = 'force-dynamic';
 
 type UnknownRecord = Record<string, unknown>;
 
