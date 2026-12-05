@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 
 import { fetchMediaUrl, validateMediaUrl } from '@/lib/url-guard';
 
-export const runtime = 'edge';
+export const dynamic = 'force-dynamic';
 
 // OrionTV 兼容接口
 export async function GET(request: Request) {
