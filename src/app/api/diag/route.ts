@@ -3,32 +3,36 @@ import { NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
 
-export async function GET(request: NextRequest) {
-  const out: Record<string, unknown> = {
-    ok: false,
-    node: process.version,
-    vercel: process.env.VERCEL,
-    storageType: process.env.NEXT_PUBLIC_STORAGE_TYPE,
-    hasPassword: !!process.env.PASSWORD,
-    siteName: process.env.NEXT_PUBLIC_SITE_NAME,
-  };
-  try {
-    const mod: any = await import('@/lib/config');
-    const cfg = await mod.getConfig();
-    out.ok = true;
-    out.config = { siteName: cfg?.SiteConfig?.SiteName, storageType: cfg?.SiteConfig?.StorageType };
-  } catch (e: any) {
-    out.error = String(e?.message || e);
-    out.stack = String(e?.stack || '').split('\n').slice(0, 12);
+export async function GET() {
+  const out: Record<string, unknown> = { env: {}, checks: {} };
+  const names = ['UPSTASH_URL','UPSTASH_TOKEN','UPSTASH_REST_URL','UPSTASH_REST_TOKEN','NEXT_PUBLIC_STORAGE_TYPE','REDIS_URL','KVROCKS_URL'];
+  for (const n of names) {
+    const v = process.env[n];
+    out.env[n] = v === undefined ? 'UNDEFINED' : (v === '' ? 'EMPTY' : ('SET(len=' + v.length + ')'));
   }
-  try {
-    const db: any = await import('@/lib/db');
-    out.getStorage = typeof db.getStorage === 'function';
-    const s = db.getStorage();
-    out.storageClass = s?.constructor?.name || String(s);
-  } catch (e: any) {
-    out.dbError = String(e?.message || e);
-    out.dbStack = String(e?.stack || '').split('\n').slice(0, 12);
+  const url = process.env.UPSTASH_URL || process.env.UPSTASH_REST_URL;
+  const token = process.env.UPSTASH_TOKEN || process.env.UPSTASH_REST_TOKEN;
+  const checks: any = out.checks;
+  if (url) {
+    try {
+      const u = new URL(url);
+      const t0 = Date.now();
+      const res = await fetch(u.toString(), {
+        headers: token ? { Authorization: 'Bearer ' + token } : {},
+        signal: AbortSignal.timeout(15000),
+      });
+      checks.upstashStatus = res.status;
+      checks.upstashMs = Date.now() - t0;
+      const txt = await res.text();
+      checks.upstashBody = txt.slice(0, 300);
+      checks.upstashHost = u.host;
+    } catch (e: any) {
+      checks.upstashError = String(e?.message || e);
+      checks.upstashCause = String((e?.cause && e.cause.message) || e?.cause || '');
+      checks.upstack = String(e?.stack || '').split('\n').slice(0, 10);
+    }
+  } else {
+    checks.upstashError = 'no URL env';
   }
   return NextResponse.json(out);
 }
