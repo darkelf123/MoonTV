@@ -5,7 +5,7 @@ import { NextResponse } from 'next/server';
 import { getAvailableApiSites, getCacheTime, getConfig } from '@/lib/config';
 import { getRequestOrigin } from '@/lib/request-origin';
 
-export const runtime = 'edge';
+export const dynamic = 'force-dynamic';
 
 /**
  * TVBox 配置接口
