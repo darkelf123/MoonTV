@@ -87,6 +87,19 @@ export function createRedisClient(config: RedisConnectionConfig, globalSymbol: s
       throw new Error(`${config.clientName}_URL env variable not set`);
     }
 
+    // TLS SNI: Layerbase 等共享端口网关靠 TLS 握手里的 SNI hostname 路由到具体实例。
+    // Node 客户端传裸 rediss:// URL 不会发送 SNI -> 握手被拒
+    // (ERR TLS SNI required: this endpoint routes connections by TLS servername)
+    let tlsServername: string | undefined;
+    try {
+      const parsed = new URL(config.url);
+      if (parsed.protocol === 'rediss:' || parsed.port === '6379') {
+        tlsServername = parsed.hostname;
+      }
+    } catch {
+      // URL 解析失败则不设置 SNI, 保持原有行为
+    }
+
     // 创建客户端配置
     const clientConfig: any = {
       url: config.url,
@@ -103,6 +116,10 @@ export function createRedisClient(config: RedisConnectionConfig, globalSymbol: s
         connectTimeout: 10000, // 10秒连接超时
         // 设置no delay，减少延迟
         noDelay: true,
+        // TLS SNI: 共享端口网关(Layerbase 等)靠 TLS 握手的 SNI hostname 路由到具体实例,
+        // Node 传裸 rediss:// URL 不会发 SNI -> ERR TLS SNI required
+        // node-redis 4.x: servername 与 tls 同级 (socket.servername), 不是 socket.tls.servername
+        ...(tlsServername ? { tls: true, servername: tlsServername } : {}),
       },
       // 添加其他配置
       pingInterval: 30000, // 30秒ping一次，保持连接活跃
