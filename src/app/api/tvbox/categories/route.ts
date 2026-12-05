@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 
 import { getCacheTime, getConfig } from '@/lib/config';
 
-export const runtime = 'edge';
+export const dynamic = 'force-dynamic';
 
 type UnknownRecord = Record<string, unknown>;
 
