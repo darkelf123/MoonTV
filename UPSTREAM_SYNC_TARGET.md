@@ -36,8 +36,10 @@ git push
 把 `upstream_sync_repo: senshinya/MoonTV` 改成 `upstream_sync_repo: stardm0/MoonTV`，
 再删掉 `sync.yml`、新增 `upstream-sync.yml`（从上游仓库复制）。
 
-**方案 C**：用 `GITHUB_TOKEN` 环境变量给 GitHub Actions 授权（若仓库启用了 Actions 写权限），
-新建一个 `.github/workflows/` 之外的脚本入口。
+**方案 C（最省事）**：仓库里已备好成品文件 `.github/upstream-sync.yml`，
+内容与上游一致且 `upstream_sync_repo` 已是 `stardm0/MoonTV`。
+在 GitHub 网页上把它改名移到 `.github/workflows/upstream-sync.yml` 即可，
+再删掉旧的 `sync.yml`。
 
 ## 旧 sync.yml 的影响
 
