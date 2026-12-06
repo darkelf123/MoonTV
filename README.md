@@ -1,4 +1,51 @@
-# MoonTV(Branch)
+# MoonTV — 个人定制版 🎬
+
+> [MoonTV](https://github.com/stardm0/MoonTV) 的个人 fork。
+> 上游是一个功能完整的影视聚合播放器；这个 fork 在此基础上把**搜索和开播
+> 这条主链路的速度**做了针对性优化，并配套一个自研的电视端客户端。
+
+📖 **详细改动说明** → [`fork-docs/FORK_NOTES.md`](fork-docs/FORK_NOTES.md)
+📄 **上游原始 README** → [`fork-docs/UPSTREAM_README.md`](fork-docs/UPSTREAM_README.md)
+
+---
+
+## 这个 fork 做了什么
+
+一句话：**把"搜到 → 播上"这段路缩短了 86%。**
+
+| # | 特性 | 说明 |
+|---|---|---|
+| 1 | **配置读取缓存** | 一次搜索的 Redis 配置读取从 **69 次降到 1 次**（30s TTL，写回即失效） |
+| 2 | **毫秒级搜索超时** | 新增 `timeoutMs`，可对慢源精确设阈值；旧的秒级参数保持兼容 |
+| 3 | **精确直取** | 新增 `/api/play-target`：按 `source + id` 取剧集，不再全量重搜 |
+| 4 | **渐进式播放** | 目标源立刻开播，更快的源后台探测后提示，不阻塞首播 |
+| 5 | **失败精准换源** | 换源只试同标题候选，避免换到删减版 / 预告片 / 不同集数 |
+| 6 | **缓存边界清晰** | 搜索结果按用户隔离，直取结果可跨用户共享 |
+
+### 实测效果
+
+| 场景 | 原始 → 优化后 | 降幅 |
+|---|---:|---:|
+| 全量重搜 → 精确直取 | `17.7s → 1.86s` | **89%**（约 9.5×） |
+| 搜索首屏 | `18.1s → 3.24s` | **82%** |
+| 输入搜索词 → 开始播放 | `35.8s → 5.1s` | **86%** |
+| 直取失败 → 同标题换源 | `28.5s → 5.0s` | **82%** |
+
+---
+
+## 配套的电视端客户端
+
+**[darkelf123/OrionTV](https://github.com/darkelf123/OrionTV)**
+
+—— 基于 [orion-lib/OrionTV](https://github.com/orion-lib/OrionTV) 的个人定制版，
+原生 Android TV / Apple TV 客户端，支持遥控器交互、一键换源、按播放记录续播。
+
+两边共享同一套**源排序口径**（速度 → 清晰度 → 延迟）和同一套**播放记录存储**，
+所以电视上看到的和网页端是一致的。详细的分工说明见
+[`fork-docs/FORK_NOTES.md`](fork-docs/FORK_NOTES.md#3-配套的电视端客户端)。
+
+---
+
 
 原项目地址https://github.com/MoonTechLab/LunaTV
 
