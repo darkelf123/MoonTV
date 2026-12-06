@@ -3,6 +3,7 @@
 import { createClient, RedisClientType } from 'redis';
 
 import { AdminConfig } from './admin.types';
+import { invalidateConfigCache } from './config-cache';
 import {
   Favorite,
   Following,
@@ -468,6 +469,8 @@ export abstract class BaseRedisStorage implements IStorage {
     await this.withRetry(() =>
       this.client.set(this.adminConfigKey(), JSON.stringify(config))
     );
+    // 配置已写回，使进程内缓存失效，保证管理后台改动立即生效
+    invalidateConfigCache();
   }
 
   // ---------- 跳过片头片尾配置 ----------

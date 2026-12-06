@@ -318,8 +318,9 @@ function SearchPageClient() {
       }
 
       // 添加超时时间与并发数参数
-      const timeoutSeconds = getRequestTimeout();
-      params.set('timeout', timeoutSeconds.toString());
+      // timeoutMs 以毫秒为单位；timeout 保留给旧客户端（单位：秒）
+      const timeoutMs = getRequestTimeout();
+      params.set('timeoutMs', timeoutMs.toString());
       params.set('concurrency', getSearchConcurrency().toString());
 
       const response = await fetch(`/api/search?${params.toString()}`, {
@@ -645,9 +646,9 @@ function SearchPageClient() {
     if (searchSources.length > 0) {
       urlParams.set('sources', searchSources.join(','));
     }
-    // 添加超时时间参数
-    const timeoutSeconds = getRequestTimeout();
-    urlParams.set('timeout', timeoutSeconds.toString());
+    // 添加超时时间参数（毫秒）
+    const timeoutMs = getRequestTimeout();
+    urlParams.set('timeoutMs', timeoutMs.toString());
     window.history.pushState({}, '', `/search?${urlParams.toString()}`);
   };
 
@@ -660,9 +661,9 @@ function SearchPageClient() {
     if (searchSources.length > 0) {
       urlParams.set('sources', searchSources.join(','));
     }
-    // 添加超时时间参数
-    const timeoutSeconds = getRequestTimeout();
-    urlParams.set('timeout', timeoutSeconds.toString());
+    // 添加超时时间参数（毫秒）
+    const timeoutMs = getRequestTimeout();
+    urlParams.set('timeoutMs', timeoutMs.toString());
     window.history.pushState({}, '', `/search?${urlParams.toString()}`);
   };
 

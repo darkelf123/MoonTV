@@ -11,6 +11,7 @@ import {
   getConfig,
 } from '@/lib/config';
 import { searchFromApiStream } from '@/lib/downstream';
+import { parseSearchTimeout } from '@/lib/search-timeout';
 import { yellowWords } from '@/lib/yellow';
 
 export const dynamic = 'force-dynamic';
@@ -36,8 +37,11 @@ export async function GET(request: NextRequest) {
   const query = searchParams.get('q');
   const streamParam = searchParams.get('stream');
   const enableStream = streamParam ? streamParam !== '0' : false; // 无该参数关闭流式
-  const timeoutParam = searchParams.get('timeout');
-  const timeout = timeoutParam ? parseInt(timeoutParam, 10) * 1000 : undefined; // 转换为毫秒
+  // timeoutMs 为毫秒，timeout 为秒（历史兼容）；两者都缺失时走 downstream 的默认值
+  const timeout = parseSearchTimeout(
+    searchParams.get('timeoutMs'),
+    searchParams.get('timeout')
+  );
 
   // 单次搜索同时查询的上游源数量，由前端搜索设置传入。
   // 服务端再做一次收敛，避免被构造请求放大到不受控的并发。

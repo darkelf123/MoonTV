@@ -264,26 +264,67 @@ export function cleanHtmlTags(text: string): string {
   return he.decode(cleanedText);
 }
 
+/** 默认请求超时（毫秒）。 */
+export const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
+
+/** 请求超时的下限（毫秒）。低于 100ms 时上游几乎必然拿不到有效响应。 */
+export const MIN_REQUEST_TIMEOUT_MS = 100;
+
+/** 请求超时的上限（毫秒）。 */
+export const MAX_REQUEST_TIMEOUT_MS = 60_000;
+
 /**
- * 获取配置的超时时间（秒）
- * 从 localStorage 读取，如果不存在或无效则返回默认值3秒
+ * 解析用户设置的超时值，**返回毫秒**。
+ *
+ * 兼容两种 localStorage 存储格式：
+ * - 新格式 `requestTimeoutMs`：直接就是毫秒数。
+ * - 旧格式 `requestTimeout`：单位是秒（历史行为），需要乘 1000。
+ *
+ * 旧值不能被当成毫秒解读——否则老用户本地存的 "30" 会变成 30ms，
+ * 所有源都会被判超时、搜索结果全空。
+ */
+export function parseRequestTimeoutMs(
+  msValue: string | null,
+  legacySecondsValue: string | null
+): number | null {
+  if (msValue !== null) {
+    const parsed = parseInt(msValue, 10);
+    if (!isNaN(parsed) && parsed >= MIN_REQUEST_TIMEOUT_MS && parsed <= MAX_REQUEST_TIMEOUT_MS) {
+      return parsed;
+    }
+    // 毫秒值非法时继续尝试旧格式，而不是直接放弃
+  }
+
+  if (legacySecondsValue !== null) {
+    const seconds = parseInt(legacySecondsValue, 10);
+    if (!isNaN(seconds) && seconds >= 1 && seconds <= 60) {
+      return seconds * 1000;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * 获取配置的超时时间（**毫秒**）。
+ * 从 localStorage 读取，如果不存在或无效则返回默认值 30 秒。
  */
 export function getRequestTimeout(): number {
   if (typeof window === 'undefined') {
-    return 30; // 服务器端返回默认值
+    return DEFAULT_REQUEST_TIMEOUT_MS; // 服务器端返回默认值
   }
-  
+
   try {
-    const savedTimeout = localStorage.getItem('requestTimeout');
-    if (savedTimeout) {
-      const timeoutSeconds = parseInt(savedTimeout, 10);
-      if (!isNaN(timeoutSeconds) && timeoutSeconds >= 1 && timeoutSeconds <= 60) {
-        return timeoutSeconds;
-      }
+    const parsed = parseRequestTimeoutMs(
+      localStorage.getItem('requestTimeoutMs'),
+      localStorage.getItem('requestTimeout')
+    );
+    if (parsed !== null) {
+      return parsed;
     }
   } catch (error) {
     console.warn('Failed to read timeout from localStorage:', error);
   }
-  
-  return 30; // 默认30秒
+
+  return DEFAULT_REQUEST_TIMEOUT_MS;
 }
