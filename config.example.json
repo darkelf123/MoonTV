@@ -5,6 +5,11 @@
       "name": "示例资源站",
       "api": "https://example.com/api.php/provide/vod",
       "detail": "https://example.com"
+    },
+    "example.net": {
+      "name": "示例资源站二",
+      "api": "https://api.example.net/api.php/provide/vod",
+      "detail": "https://example.net"
     }
   }
 }

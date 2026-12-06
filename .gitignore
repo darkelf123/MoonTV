@@ -45,6 +45,9 @@ sitemap-*.xml
 
 # generated files
 src/lib/runtime.ts
+
+# 本地实际使用的播放源配置（不公开）
+config.json
 public/manifest.json
 /.vs
 
