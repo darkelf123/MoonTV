@@ -70,23 +70,33 @@ function VersionDisplay() {
 export interface LoginFormProps {
   /** 由服务端根据 NEXT_PUBLIC_STORAGE_TYPE 计算，避免客户端等 chunk 加载后才显示用户名框 */
   shouldAskUsername: boolean;
+  /**
+   * 由服务端计算, 让 SSR 首屏就渲染「注册」按钮。
+   * 避免原先依赖 useEffect + window.RUNTIME_CONFIG 导致的竞态:
+   * 慢网络下 chunk 未加载完时, 注册按钮会长时间不显示。
+   */
+  enableRegister?: boolean;
 }
 
-function LoginForm({ shouldAskUsername }: LoginFormProps) {
+function LoginForm({ shouldAskUsername, enableRegister: enableRegisterProp }: LoginFormProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [password, setPassword] = useState('');
   const [username, setUsername] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
-  // ENABLE_REGISTER 来自数据库（运行时），只能客户端读
-  const [enableRegister, setEnableRegister] = useState(false);
+  // ENABLE_REGISTER 由服务端通过 props 传入 (SSR 首屏即生效)。
+  // window.RUNTIME_CONFIG 仅作为兜底, 用于 props 缺失的极端情况。
+  const [enableRegister, setEnableRegister] = useState(
+    enableRegisterProp ?? false
+  );
   const { siteName } = useSite();
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
       setEnableRegister(
-        Boolean((window as any).RUNTIME_CONFIG?.ENABLE_REGISTER)
+        enableRegisterProp ??
+          Boolean((window as any).RUNTIME_CONFIG?.ENABLE_REGISTER)
       );
     }
   }, []);
