@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getAuthInfoFromCookie } from '@/lib/auth';
 import { getAvailableApiSites, getCacheTime, getConfig } from '@/lib/config';
 import { searchFromApiStream } from '@/lib/downstream';
+import { parseSearchTimeout } from '@/lib/search-timeout';
 import { matchesFullSearchTitle } from '@/lib/search-title';
 import { SearchResult } from '@/lib/types';
 import { yellowWords } from '@/lib/yellow';
@@ -27,8 +28,11 @@ export async function GET(request: NextRequest) {
   const { searchParams } = new URL(request.url);
   const query = searchParams.get('q');
   const resourceId = searchParams.get('resourceId');
-  const timeoutParam = searchParams.get('timeout');
-  const timeout = timeoutParam ? parseInt(timeoutParam, 10) * 1000 : undefined; // 毫秒
+  // timeoutMs 为毫秒，timeout 为秒（历史兼容）
+  const timeout = parseSearchTimeout(
+    searchParams.get('timeoutMs'),
+    searchParams.get('timeout')
+  );
 
   if (!query || !resourceId) {
     const cacheTime = await getCacheTime();

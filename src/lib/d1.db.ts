@@ -1,6 +1,7 @@
 /* eslint-disable no-console, @typescript-eslint/no-explicit-any, @typescript-eslint/no-non-null-assertion */
 
 import { AdminConfig } from './admin.types';
+import { invalidateConfigCache } from './config-cache';
 import {
   Favorite,
   Following,
@@ -640,6 +641,8 @@ export class D1Storage implements IStorage {
         )
         .bind(JSON.stringify(config))
         .run();
+      // 配置已写回，使进程内缓存失效，保证管理后台改动立即生效
+      invalidateConfigCache();
     } catch (err) {
       console.error('Failed to set admin config:', err);
       throw err;

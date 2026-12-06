@@ -11,7 +11,12 @@ import {
   MAX_SEARCH_CONCURRENCY,
 } from '@/lib/concurrency';
 import { getAvailableApiSitesClient } from '@/lib/config.client';
-import { getRequestTimeout } from '@/lib/utils';
+import {
+  DEFAULT_REQUEST_TIMEOUT_MS,
+  getRequestTimeout,
+  MAX_REQUEST_TIMEOUT_MS,
+  MIN_REQUEST_TIMEOUT_MS,
+} from '@/lib/utils';
 
 interface SourceSelectorProps {
   selectedSources: string[];
@@ -32,7 +37,11 @@ export default function SourceSelector({
     { key: string; name: string }[]
   >([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [timeoutSeconds, setTimeoutSeconds] = useState<number>(30);
+  // 超时值统一以毫秒存储和展示，单位由 timeoutUnit 决定（毫秒 / 秒）
+  const [timeoutMs, setTimeoutMs] = useState<number>(
+    DEFAULT_REQUEST_TIMEOUT_MS
+  );
+  const [timeoutUnit, setTimeoutUnit] = useState<'ms' | 's'>('s');
   const [searchConcurrency, setSearchConcurrency] = useState<number>(
     DEFAULT_SEARCH_CONCURRENCY
   );
@@ -85,7 +94,13 @@ export default function SourceSelector({
 
   const handleSaveSources = () => {
     localStorage.setItem('savedSources', JSON.stringify(selectedSources));
-    localStorage.setItem('requestTimeout', timeoutSeconds.toString());
+    // 毫秒值写入 requestTimeoutMs；旧的 requestTimeout（秒）保持同步更新，
+    // 这样旧版本前端仍能读到正确的秒数。
+    localStorage.setItem('requestTimeoutMs', timeoutMs.toString());
+    localStorage.setItem(
+      'requestTimeout',
+      Math.max(1, Math.round(timeoutMs / 1000)).toString()
+    );
     localStorage.setItem('searchConcurrency', searchConcurrency.toString());
 
     Swal.fire({
@@ -139,8 +154,10 @@ export default function SourceSelector({
         }
       }
 
+      // 超时统一以毫秒读取；展示单位按数值自动选择（>=1000ms 用秒，否则用毫秒）
       const timeout = getRequestTimeout();
-      setTimeoutSeconds(timeout);
+      setTimeoutMs(timeout);
+      setTimeoutUnit(timeout >= 1000 ? 's' : 'ms');
 
       setSearchConcurrency(getSearchConcurrency());
 
@@ -229,20 +246,51 @@ export default function SourceSelector({
               </label>
               <input
                 type='number'
-                min='1'
-                max='60'
-                value={timeoutSeconds}
-                onChange={(e) =>
-                  setTimeoutSeconds(
-                    Math.max(1, Math.min(60, Number(e.target.value) || 30))
-                  )
+                min={timeoutUnit === 'ms' ? MIN_REQUEST_TIMEOUT_MS : 1}
+                max={timeoutUnit === 'ms' ? MAX_REQUEST_TIMEOUT_MS : 60}
+                step={timeoutUnit === 'ms' ? 100 : 1}
+                value={
+                  timeoutUnit === 'ms'
+                    ? timeoutMs
+                    : Math.max(1, Math.round(timeoutMs / 1000))
                 }
-                className='w-12 px-1 py-0.5 text-sm bg-white dark:bg-gray-600 border border-gray-300 dark:border-gray-500 rounded text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-1 focus:ring-green-400'
-                title='请求超时时间（秒）'
+                onChange={(e) => {
+                  const raw = Number(e.target.value);
+                  if (timeoutUnit === 'ms') {
+                    setTimeoutMs(
+                      Math.max(
+                        MIN_REQUEST_TIMEOUT_MS,
+                        Math.min(MAX_REQUEST_TIMEOUT_MS, raw || 0)
+                      )
+                    );
+                  } else {
+                    const seconds = Math.max(1, Math.min(60, raw || 1));
+                    setTimeoutMs(seconds * 1000);
+                  }
+                }}
+                className='w-16 px-1 py-0.5 text-sm bg-white dark:bg-gray-600 border border-gray-300 dark:border-gray-500 rounded text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-1 focus:ring-green-400'
+                title='单个搜索源的超时时间；超时后该源被放弃，不影响其他源'
               />
-              <span className='text-xs text-gray-600 dark:text-gray-400 whitespace-nowrap'>
-                秒
-              </span>
+              <select
+                value={timeoutUnit}
+                onChange={(e) => {
+                  const unit = e.target.value as 'ms' | 's';
+                  setTimeoutUnit(unit);
+                  // 切换单位时保持实际毫秒值不变
+                  if (unit === 's') {
+                    setTimeoutMs(
+                      Math.max(1000, Math.round(timeoutMs / 1000) * 1000)
+                    );
+                  } else {
+                    setTimeoutMs(Math.max(MIN_REQUEST_TIMEOUT_MS, timeoutMs));
+                  }
+                }}
+                className='px-1 py-0.5 text-xs bg-white dark:bg-gray-600 border border-gray-300 dark:border-gray-500 rounded text-gray-700 dark:text-gray-300 focus:outline-none focus:ring-1 focus:ring-green-400'
+                title='超时单位'
+              >
+                <option value='s'>秒</option>
+                <option value='ms'>毫秒</option>
+              </select>
             </div>
 
             <div className='flex items-center justify-center gap-2 bg-gray-100 dark:bg-gray-700 rounded px-2 py-1'>

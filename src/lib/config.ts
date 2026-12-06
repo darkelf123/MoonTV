@@ -3,6 +3,11 @@
 import { getStorage } from '@/lib/db';
 
 import { AdminConfig } from './admin.types';
+import {
+  invalidateConfigCache,
+  readConfigCache,
+  writeConfigCache,
+} from './config-cache';
 import { getDefaultPlaybackSaveInterval } from './playback-settings';
 import runtimeConfig from './runtime';
 
@@ -48,6 +53,21 @@ export const API_CONFIG = {
 // 在模块加载时根据环境决定配置来源
 let fileConfig: ConfigFileStruct;
 let cachedConfig: AdminConfig;
+
+/**
+ * 进程内配置缓存（仅非 localstorage 模式生效）。
+ *
+ * 背景：redis/upstash/d1 模式下 getConfig() 每次调用都会从存储后端拉取
+ * 完整的 admin:config（21KB），而一次搜索会调用 getConfig() 约 69 次
+ * （1 次路由 + 每个源翻页各 1 次），导致单次搜索产生几十次网络往返。
+ *
+ * 这里用 TTL 缓存把同一函数实例内的重复读取收敛成一次，
+ * 并在配置被写回时主动失效，保证管理后台的改动能及时生效。
+ *
+ * 缓存状态放在独立的 config-cache 模块里，这样存储实现也能安全地
+ * import 它来失效缓存，而不会和 config.ts 形成循环依赖。
+ */
+const CONFIG_CACHE_TTL_MS = 30_000;
 
 export function refineConfig(adminConfig: AdminConfig): AdminConfig {
   try {
@@ -442,6 +462,13 @@ export async function getConfig(): Promise<AdminConfig> {
     return cachedConfig;
   }
 
+  // 进程内 TTL 缓存：同一次搜索内 getConfig() 会被调用几十次，
+  // 命中缓存即可省掉同等数量的存储后端往返。
+  const cached = readConfigCache<AdminConfig>();
+  if (cached) {
+    return cached;
+  }
+
   // 非本地存储，直接读 db 配置
   const storage = getStorage();
   let adminConfig: AdminConfig | null = null;
@@ -640,6 +667,9 @@ export async function getConfig(): Promise<AdminConfig> {
   } else {
     await initConfig();
   }
+
+  // 写入进程内缓存，后续同一次请求内的 getConfig() 调用直接命中
+  writeConfigCache(cachedConfig, CONFIG_CACHE_TTL_MS);
 
   return cachedConfig;
 }
@@ -854,4 +884,5 @@ export async function getAvailableApiSites(username?: string): Promise<ApiSite[]
 
 export async function setCachedConfig(config: AdminConfig) {
   cachedConfig = config;
+  invalidateConfigCache();
 }

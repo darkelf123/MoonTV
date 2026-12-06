@@ -4,6 +4,7 @@ import { NextRequest, NextResponse } from 'next/server';
 
 import { getCacheTime, getConfig } from '@/lib/config';
 import { searchFromApiStream } from '@/lib/downstream'; // 改用流式方法
+import { parseSearchTimeout } from '@/lib/search-timeout';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,10 +12,11 @@ export async function GET(request: NextRequest) {
   try {
     const { searchParams } = new URL(request.url);
     const query = searchParams.get('q')?.trim();
-    const timeoutParam = searchParams.get('timeout');
-    const timeout = timeoutParam
-      ? parseInt(timeoutParam, 10) * 1000
-      : undefined; // 转换为毫秒
+    // timeoutMs 为毫秒，timeout 为秒（历史兼容）
+    const timeout = parseSearchTimeout(
+      searchParams.get('timeoutMs'),
+      searchParams.get('timeout')
+    );
 
     if (!query) {
       return NextResponse.json({ suggestions: [] });
