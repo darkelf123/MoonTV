@@ -124,6 +124,12 @@ declare global {
 const MAX_AUTO_SOURCE_SWITCHES = 3;
 
 /**
+ * 直取播放目标时的单源检索超时（毫秒）。
+ * 直取只需问一个源，超时给得比全量搜索宽松，避免慢源直接失败。
+ */
+const DIRECT_TARGET_TIMEOUT_MS = 8000;
+
+/**
  * seek 之后这段时间内的 `waiting` 不计入「网络卡顿」（毫秒）。
  *
  * 拖动进度条会让 hls.js 立刻 flush 前向缓冲并重新取分片，落地分片还没到就会
@@ -1279,6 +1285,39 @@ export function usePlayEngine() {
     };
 
     /**
+     * 按 source + id 直取播放目标（只问那一个源）。
+     *
+     * 背景：搜索页点中某个结果后，URL 里已经有 source / id / title。
+     * 播放页原本会把片名重新扔给全部 66 个源搜一遍，等整轮搜完才挑一条播
+     * （实测 11~14 秒）。但搜索结果本身就带 episodes，真正缺的只是
+     * 「用户点的那一条」——只问那一个源即可，实测 1~3 秒。
+     *
+     * 定位以 id 为准，标题只用于向源发起检索，避免拿到同名的另一部片子。
+     * 返回 null 表示该源当前取不到（源挂了 / 改名 / 检索不到），
+     * 由调用方决定后续怎么处理（自动换下一个源），不做静默兜底。
+     */
+    const fetchDirectTarget = async (
+      source: string,
+      id: string,
+      title: string
+    ): Promise<SearchResult | null> => {
+      try {
+        const params = new URLSearchParams({
+          source,
+          id,
+          title,
+          timeoutMs: String(DIRECT_TARGET_TIMEOUT_MS),
+        });
+        const response = await fetch(`/api/play-target?${params.toString()}`);
+        if (!response.ok) return null;
+        const data = (await response.json()) as { result?: SearchResult | null };
+        return data.result ?? null;
+      } catch {
+        return null;
+      }
+    };
+
+    /**
      * 初始化播放数据
      */
     function initDetail(detailData: SearchResult) {
@@ -1352,6 +1391,32 @@ export function usePlayEngine() {
       let allResults: SearchResult[] = [];
       let hasInitialized = false; // 标记是否已经初始化过播放数据
 
+      // ── 渐进式开播 ──
+      // 1) 先按 source+id 直取那一个源，拿到就立刻开播（实测 1~3s）。
+      //    取不到则不猜、不兜底到别的条目，交给下面的自动换源处理。
+      // 2) 全量搜索继续在后台跑，换源列表随搜随涨。
+      if (currentSource && currentId) {
+        const direct = await fetchDirectTarget(
+          currentSource,
+          currentId,
+          videoTitle || searchTitle
+        );
+        if (direct) {
+          detailData = direct;
+          initDetail(detailData);
+          hasInitialized = true;
+        } else {
+          // 直取失败：该源当前不可用。记下来，让自动换源跳过它。
+          triedSourcesRef.current.add(`${currentSource}:${currentId}`);
+          console.warn(
+            `[direct-target] 直取失败 ${currentSource}:${currentId}，等待后台搜索结果`
+          );
+        }
+      }
+
+      // 直取失败时记下来：目标源不可用，需要自动换一个同标题的源。
+      const directFailed = Boolean(currentSource && currentId) && !hasInitialized;
+
       await fetchSourcesData(videoTitle || searchTitle, (newResults) => {
         allResults = [...allResults, ...newResults];
 
@@ -1370,11 +1435,45 @@ export function usePlayEngine() {
             // 如果启用优选，则等待所有源收集完再决定是否优选
           }
         }
+
+        // 直取失败（目标源不可用）时，一旦有同标题的其它源出现就自动换过去播。
+        // 只在「同一标题」里换 —— 绝不换成不相干的片子。
+        if (!hasInitialized && !detailData && directFailed) {
+          const queryTitle = (videoTitle || searchTitle).trim();
+          const alternative = newResults.find(
+            (item) =>
+              matchesFullSearchTitle(item.title, queryTitle) &&
+              item.episodes &&
+              item.episodes.length > 0
+          );
+          if (alternative) {
+            detailData = alternative;
+            console.warn(
+              `[direct-target] 自动换源 → ${alternative.source}:${alternative.id}`
+            );
+            initDetail(detailData);
+            hasInitialized = true;
+          }
+        }
       });
 
-      // 流式搜索结束：如果目标源没找到，就 fallback
-      if (!detailData && allResults.length > 0) {
-        detailData = allResults[0];
+      // 流式搜索结束：目标源仍未拿到（直取失败且搜索里也没命中同标题的源）。
+      // 旧逻辑是 detailData = allResults[0] —— 静默换成第一条，可能是完全
+      // 不相干的片子。改为：只从「同一标题」的候选里挑，挑不到就报错。
+      if (!hasInitialized && !detailData && allResults.length > 0) {
+        const queryTitle = (videoTitle || searchTitle).trim();
+        const sameTitleCandidates = allResults.filter(
+          (item) =>
+            matchesFullSearchTitle(item.title, queryTitle) &&
+            item.episodes &&
+            item.episodes.length > 0
+        );
+        if (sameTitleCandidates.length > 0) {
+          detailData = sameTitleCandidates[0];
+          console.warn(
+            `[direct-target] 目标源不可用，自动改用同标题候选 ${detailData.source}:${detailData.id}`
+          );
+        }
       }
 
       // 完全没结果
@@ -1384,22 +1483,50 @@ export function usePlayEngine() {
         return;
       }
 
-      if (enablePreferBestSourceFromStorage && allResults.length > 1) {
-        setLoadingStage('preferring');
-        setLoadingMessage('🚀 正在优选播放源...');
-        try {
-          const bestSource = await preferBestSource(allResults);
-          // preferBestSource 内部已经排序了 availableSources 并设置了 precomputedVideoInfo
-          detailData = bestSource;
-        } catch (err) {
-          console.error('优选播放源失败:', err);
-          // 失败时使用原来的 detailData
-        }
-      }
-
       // 如果尚未初始化播放数据，则初始化
       if (!hasInitialized) {
         initDetail(detailData);
+      }
+
+      // ── 优选（后台异步，不阻塞播放）──
+      //
+      // 优选只做「提示」，不自动切换。
+      //
+      // 旧行为：测速后直接把 detailData 换成最快的源，等于替用户改播放源。
+      // 问题：测速排名按网速排，同一标题下可能有不同版本
+      // （如 1 集抢先版 vs 52 集完整版），自动切过去播放内容与用户
+      // 点的那一条不一致。
+      //
+      // 新行为：继续播用户点的那一条；测出更快的源时用提示告知，
+      // 用户自己决定要不要切。preferBestSource 内部仍会按评分排序
+      // availableSources 并写入 precomputedVideoInfo（供剧集列表展示
+      // 清晰度 / 速度），只是不再顶替当前播放源。
+      //
+      // 放到后台是因为测速本身要花 4~8 秒（每源 4s 硬超时 × 2 批串行），
+      // 不该让用户等它才看到画面。
+      if (enablePreferBestSourceFromStorage && allResults.length > 1) {
+        const candidates = [...allResults];
+        void (async () => {
+          try {
+            const bestSource = await preferBestSource(candidates);
+            const currentKey = `${currentSourceRef.current}:${currentIdRef.current}`;
+            const bestKey = `${bestSource.source}:${bestSource.id}`;
+            if (bestKey !== currentKey) {
+              const notice = `发现更快的片源「${bestSource.source_name || bestSource.source}」，可在下方切换`;
+              console.info(`[prefer-hint] ${notice}`);
+              try {
+                pushPlayerNotice(artPlayerRef.current, notice, {
+                  key: 'prefer-hint',
+                  durationMs: 6000,
+                });
+              } catch {
+                // ArtPlayer 可能已销毁
+              }
+            }
+          } catch (err) {
+            console.error('优选播放源失败:', err);
+          }
+        })();
       }
     };
 
