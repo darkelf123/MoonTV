@@ -127,6 +127,8 @@ function shouldSkipAuth(pathname: string): boolean {
     '/screenshot.png',
     '/api/m3u8',
     '/api/image-proxy',
+    // .well-known/* 用于 EdgeOne 归属权文件验证 (及通用 well-known 协议)
+    '/.well-known/',
   ];
 
   return skipPaths.some((path) => pathname.startsWith(path));
@@ -135,6 +137,6 @@ function shouldSkipAuth(pathname: string): boolean {
 // 配置middleware匹配规则
 export const config = {
   matcher: [
-    '/((?!_next/static|_next/image|favicon.ico|login|warning|api/login|api/register|api/logout|api/cron|api/server-config|api/tvbox/config|api/tvbox/categories|api/douban/recommends|api/admin/tvbox|api/m3u8|api/image-proxy).*)',
+    '/((?!_next/static|_next/image|favicon.ico|robots.txt|manifest.json|icons/|logo.png|screenshot.png|\.well-known/|login|warning|api/login|api/register|api/logout|api/cron|api/server-config|api/tvbox/config|api/tvbox/categories|api/douban/recommends|api/admin/tvbox|api/m3u8|api/image-proxy).*)',
   ],
 };
