@@ -164,7 +164,7 @@
 2. 登陆 [Vercel](https://vercel.com/)，点击 **Add New → Project**，选择 Fork 后的仓库。
 3. 设置 PASSWORD 环境变量。
 4. 保持默认设置完成首次部署。
-5. 如需自定义 `config.json`，请直接修改 Fork 后仓库中该文件。
+5. 如需自定义播放源，请复制 `config.example.json` 为 `config.json` 并修改该文件（详见下方「配置说明」）。
 6. 每次 Push 到 `main` 分支将自动触发重新构建。
 
 部署完成后即可通过分配的域名访问，也可以绑定自定义域名。
@@ -211,7 +211,7 @@
 4. 构建命令填写 **pnpm run pages:build**，预设框架为无，**构建输出目录**为 `.vercel/output/static`
 5. 保持默认设置完成首次部署。进入设置，将兼容性标志设置为 `nodejs_compat`，无需选择，直接粘贴
 6. 首次部署完成后进入设置，新增 PASSWORD 密钥（变量和机密下），而后重试部署。
-7. 如需自定义 `config.json`，请直接修改 Fork 后仓库中该文件。
+7. 如需自定义播放源，请复制 `config.example.json` 为 `config.json` 并修改该文件（详见下方「配置说明」）。
 8. 每次 Push 到 `main` 分支将自动触发重新构建。
 
 #### D1 支持
@@ -382,8 +382,12 @@ NEXT_PUBLIC_DOUBAN_IMAGE_PROXY_TYPE 选项解释：
 
 ## 配置说明
 
-如果为 localstorage 模式所有可自定义项集中在根目录的 `config.json` 中(localstorage 模式)
-非 localstorage 可在部署好的网页中直接配置
+所有可自定义项分为两种情况：
+
+- **localstorage 模式**：集中在根目录的 `config.json` 中。该文件**不在版本管理内**
+  （见 `.gitignore`），请从 `config.example.json` 复制一份再修改。
+- **非 localstorage 模式（Redis / D1 / Upstash 等）**：直接在部署好的网页管理后台里
+  配置，无需改动仓库文件。数据库中的配置在运行时优先级最高。
 
 ```json
 {
