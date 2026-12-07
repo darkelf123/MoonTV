@@ -82,6 +82,17 @@
 - 💬 **弹幕支持**：以[danmu_api](https://github.com/huangxd-/danmu_api)为后端, 需自行部署
 - 📅 **新番日历**：基于 Bangumi API 的每周新番放送时间表，无法加载可自行配置代理[bangumi-proxy](https://github.com/Yuri-NagaSaki/bangumi-proxy)
 
+### 本 fork 新增
+
+- ⚡ **精确直取**：按 `source + id` 直接取到要播的那一集，不必为一次播放重搜全部源。全量重搜 `17.7s → 1.86s`（**↓89%**，约 9.5×）；算上搜索首屏的完整链路 `35.8s → 5.1s`（**↓86%**）。
+- 🚀 **渐进式播放**：目标源立刻开播，更快的源在后台探测，只提示、不打断当前播放。
+- ⏱️ **毫秒级搜索超时**：新增 `timeoutMs` 参数（毫秒，范围 100–120000），可精确控制慢源阈值；旧的 `timeout`（秒）保持兼容，不会被误读。
+- 💾 **配置读取缓存**：一次搜索的配置读取从 69 次降到 1 次（30s TTL，写回即失效）。
+- 🔀 **失败精准换源**：换源只试同标题候选，避免换到删减版 / 预告片 / 不同集数。
+- 📺 **配套电视端**：原生 Android TV / Apple TV 客户端（见 [darkelf123/OrionTV](https://github.com/darkelf123/OrionTV)），与网页端共享排序口径和播放记录。
+
+> 详细改动与实测数据见 [`fork-docs/FORK_NOTES.md`](fork-docs/FORK_NOTES.md)。
+
 ### 注意：部署后项目为空壳项目，无内置播放源，需要自行收集，需要弹幕请自行部署后端
 
 <details>
