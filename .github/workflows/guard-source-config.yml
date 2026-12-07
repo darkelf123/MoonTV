@@ -1,0 +1,70 @@
+name: Guard Source Config
+
+# 巡检：确保真实播放源配置（config.json）没有混进版本库。
+#
+# 背景：config.json 指向第三方聚合接口，我们自己维护的那份不在版本管理内
+# （见 .gitignore），仓库里只保留 config.example.json 给访客看格式。
+#
+# 两个检查：
+#   1. 当前分支的 index 里不能有 config.json
+#   2. 整个历史里不能有含真实源的 config.json
+#
+# 之所以需要第 2 项：gitignore 只对未跟踪文件生效。一旦某个 commit 把
+# config.json 加进了索引，之后即使删除文件，历史里依然留着，随时可以被翻出来。
+
+on:
+  schedule:
+    - cron: "17 4 * * *"   # 每天 04:17（错开整点，避免和别的任务撞在一起）
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: Check that config.json is not tracked
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # 需要完整历史才能检查
+
+      - name: Check the current tree
+        run: |
+          if git ls-files --error-unmatch config.json > /dev/null 2>&1; then
+            echo "::error::config.json is tracked in the repository."
+            echo "::error::Run: git rm --cached config.json"
+            exit 1
+          fi
+          echo "OK: config.json is not tracked in the current tree."
+
+      - name: Check every commit in the history
+        run: |
+          # 列出历史里出现过 config.json 的 commit
+          COMMITS=$(git log --all --format=%H -- config.json)
+          if [ -z "$COMMITS" ]; then
+            echo "OK: no commit in the history ever touched config.json."
+            exit 0
+          fi
+
+          echo "::error::config.json appears in the history:"
+          for commit in $COMMITS; do
+            echo "  $commit"
+          done
+          echo "::error::Rewrite the history to remove it (git filter-repo), then force-push."
+          exit 1
+
+      - name: Verify the example file is present and sanitised
+        run: |
+          if [ ! -f config.example.json ]; then
+            echo "::error::config.example.json is missing - visitors have nothing to look at."
+            exit 1
+          fi
+          # 示例里只能出现占位域名，不能有真实源
+          if grep -qE '"[^"]*(api\.(com|net|cc|me|top)|caiji\.)' config.example.json; then
+            echo "::error::config.example.json contains what looks like a real endpoint."
+            exit 1
+          fi
+          echo "OK: config.example.json is present and contains only placeholders."
