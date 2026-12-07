@@ -52,8 +52,16 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/scripts ./scripts
 # 从构建器中复制 start.js
 COPY --from=builder --chown=nextjs:nodejs /app/start.js ./start.js
-# 从构建器中复制 config.json
-COPY --from=builder --chown=nextjs:nodejs /app/config.json ./config.json
+# 配置文件：仓库里只有 config.example.json（占位符示例），
+# 真实的 config.json 不入库。用户部署时挂载自己的 config.json 覆盖它即可。
+# 兼容两种情况：仓库里有 config.json（本地开发/私有 fork）就用它，
+# 否则退回示例，保证镜像一定能构建成功。
+RUN if [ -f /app/config.json ]; then \
+      cp /app/config.json /app/.runtime-config.json; \
+    else \
+      cp /app/config.example.json /app/.runtime-config.json; \
+    fi
+COPY --from=builder --chown=nextjs:nodejs /app/.runtime-config.json ./config.json
 # 从构建器中复制 public 和 .next/static 目录
 COPY --from=builder --chown=nextjs:nodejs /app/public ./public
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
