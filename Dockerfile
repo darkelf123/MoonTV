@@ -34,6 +34,18 @@ RUN sed -i "/const inter = Inter({ subsets: \['latin'] });/a export const dynami
 # 生成生产构建
 RUN pnpm run build
 
+# 准备运行时配置文件：仓库里只有 config.example.json（占位符示例），
+# 真实的 config.json 不入库（见 .gitignore）。
+# 兼容两种情况：
+#   - 构建上下文里有 config.json（本地开发 / 私有 fork）→ 用它
+#   - 没有 → 退回示例，保证镜像一定能构建成功
+# 用户部署时挂载自己的 config.json 覆盖镜像里的即可。
+RUN if [ -f config.json ]; then \
+      cp config.json .runtime-config.json; \
+    else \
+      cp config.example.json .runtime-config.json; \
+    fi
+
 # ---- 第 3 阶段：生成运行时镜像 ----
 FROM node:20-alpine AS runner
 
@@ -52,15 +64,7 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/scripts ./scripts
 # 从构建器中复制 start.js
 COPY --from=builder --chown=nextjs:nodejs /app/start.js ./start.js
-# 配置文件：仓库里只有 config.example.json（占位符示例），
-# 真实的 config.json 不入库。用户部署时挂载自己的 config.json 覆盖它即可。
-# 兼容两种情况：仓库里有 config.json（本地开发/私有 fork）就用它，
-# 否则退回示例，保证镜像一定能构建成功。
-RUN if [ -f /app/config.json ]; then \
-      cp /app/config.json /app/.runtime-config.json; \
-    else \
-      cp /app/config.example.json /app/.runtime-config.json; \
-    fi
+# 配置文件：builder 阶段已准备好 .runtime-config.json
 COPY --from=builder --chown=nextjs:nodejs /app/.runtime-config.json ./config.json
 # 从构建器中复制 public 和 .next/static 目录
 COPY --from=builder --chown=nextjs:nodejs /app/public ./public
