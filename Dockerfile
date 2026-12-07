@@ -29,7 +29,11 @@ RUN find ./src -type f \( -name "route.ts" -o -name "layout.tsx" -o -name "not-f
 ENV DOCKER_ENV=true
 
 # For Docker builds, force dynamic rendering to read runtime environment variables.
-RUN sed -i "/const inter = Inter({ subsets: \['latin'] });/a export const dynamic = 'force-dynamic';" src/app/layout.tsx
+# layout.tsx 里可能已经手写了 `export const dynamic = 'force-dynamic'`，
+# 再插一次会造成重复导出、TypeScript 编译失败，所以先检查再插。
+RUN if ! grep -q "export const dynamic = 'force-dynamic';" src/app/layout.tsx; then \
+      sed -i "/const inter = Inter({ subsets: \['latin'\] });/a export const dynamic = 'force-dynamic';" src/app/layout.tsx; \
+    fi
 
 # 生成生产构建
 RUN pnpm run build
