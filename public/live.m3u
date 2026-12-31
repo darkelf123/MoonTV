@@ -114,7 +114,7 @@ http://192.151.150.154/live/hxws.m3u8
 #EXTINF:-1 tvg-logo="https://live.fanmingming.cn/tv/%E6%B9%96%E5%8C%97%E7%BB%8F%E8%A7%86.png" group-title="湖北本地",湖北经视
 http://8.138.7.223/so/tool/live/20261205081545_00008.m3u8
 #EXTINF:-1 tvg-logo="https://live.fanmingming.cn/tv/%E6%B9%96%E5%8C%97%E7%BB%BC%E5%90%88.png" group-title="湖北本地",湖北综合
-http://103.38.82.178:5006/proxy/hbtv-433.m3u8
+http://183.94.146.79:9901/tsfile/live/0127_1.m3u8?key=txiptv&playlive=1&authid=0
 #EXTINF:-1 tvg-logo="https://live.fanmingming.cn/tv/CCTV-4.png" group-title="4K",CCTV-4 4K
 http://180.154.73.187:58888/rtp/233.18.204.188:5140
 #EXTINF:-1 tvg-logo="https://live.fanmingming.cn/tv/CCTV-8.png" group-title="4K",CCTV-8 4K
@@ -234,7 +234,7 @@ http://183.250.156.180:9999/newlive/live/hls/27/live.m3u8
 #EXTINF:-1 tvg-logo="https://live.fanmingming.cn/tv/%E6%B9%96%E5%8C%97%E7%BB%8F%E8%A7%86.png" group-title="备用源",湖北经视(备)
 http://183.94.146.79:9901/tsfile/live/0128_1.m3u8?key=txiptv&playlive=1&authid=0
 #EXTINF:-1 tvg-logo="https://live.fanmingming.cn/tv/%E6%B9%96%E5%8C%97%E7%BB%BC%E5%90%88.png" group-title="备用源",湖北综合(备)
-http://183.94.146.79:9901/tsfile/live/0127_1.m3u8?key=txiptv&playlive=1&authid=0
+http://103.38.82.178:5006/proxy/hbtv-433.m3u8
 #EXTINF:-1 tvg-logo="https://live.fanmingming.cn/tv/%E6%B9%96%E5%8C%97%E5%BD%B1%E8%A7%86.png" group-title="备用源",湖北影视(备)
 http://183.94.146.79:9901/tsfile/live/0107_1.m3u8?key=txiptv&playlive=1&authid=0
 #EXTINF:-1 tvg-logo="https://live.fanmingming.cn/tv/CCTV-4.png" group-title="备用源",CCTV-4 4K(备)
